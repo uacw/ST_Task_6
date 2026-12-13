@@ -1,0 +1,62 @@
+name: Static analysis
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+
+      - name: Start report
+        run: echo '# Результаты проверок' > "$RUNNER_TEMP/static-analysis.md"
+
+      - name: Black
+        run: bash .github/check.sh Black black --check --diff src tests vulture_whitelist.py
+
+      - name: Flake8
+        run: bash .github/check.sh Flake8 flake8 src --extend-ignore=CCR001
+
+      - name: Cognitive complexity
+        run: bash .github/check.sh CCR001 flake8 src --select=CCR001 --max-cognitive-complexity=7
+
+      - name: Pyrefly
+        run: bash .github/check.sh Pyrefly pyrefly check --config pyrefly.toml
+
+      - name: Vulture
+        run: |
+          bash .github/check.sh 'Vulture (src)' vulture src vulture_whitelist.py
+          bash .github/check.sh 'Vulture (tests)' vulture tests --ignore-names=server_for_tests,side_effect
+
+      - name: Bandit
+        run: |
+          bash .github/check.sh 'Bandit (src)' bandit -r src
+          bash .github/check.sh 'Bandit (tests)' bandit -r tests -c .bandit-tests.yaml
+
+      - name: pytest
+        run: bash .github/check.sh pytest python -m pytest -q
+
+      - name: Publish report
+        run: cat "$RUNNER_TEMP/static-analysis.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: static-analysis
+          path: ${{ runner.temp }}/static-analysis.md
+          if-no-files-found: error

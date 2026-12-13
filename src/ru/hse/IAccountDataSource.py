@@ -9,7 +9,7 @@ class IAccountDataSource(ABC):
         pass
 
     @abstractmethod
-    def deposit(self, login: str, session: int, balance: float) -> OperationResponse:
+    def deposit(self, login: str, session: int, amount: float) -> OperationResponse:
         pass
 
     @abstractmethod

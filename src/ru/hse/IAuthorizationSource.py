@@ -17,5 +17,4 @@ class IAuthorizationSource(ABC):
         pass
 
     @abstractmethod
-    def ping(self, host: str, retry_count: int) -> bool:
-        pass
+    def ping(self, host: str, retry_count: int) -> bool: ...

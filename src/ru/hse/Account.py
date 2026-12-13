@@ -1,91 +1,64 @@
-import string
-from typing import Optional
-
 from ru.hse.IAccountDataSource import IAccountDataSource
 from ru.hse.OperationResponse import OperationResponse
 
 
 class Account:
-    def __init__(self, login):
-        self.storage: "Optional[IAccountDataSource]" = None
+    def __init__(self, login: str):
+        self.storage: IAccountDataSource | None = None
         self.login = login
-        self._private_key = [None] * 256
-        self.active_session = None
-
-        r = random.Random(hash(login))
-        for i in range(len(self._private_key)):
-            self._private_key[i] = f"{r.getrandbits(64)} {r.random()}"
+        self.active_session: int | None = None
 
     def get_login(self) -> str:
         return self.login
 
-    def get_active_session(self):
+    def get_active_session(self) -> int | None:
         return self.active_session
 
-    def withdraw(self, amount):
+    def init_data_storage(self, accounts_data: IAccountDataSource) -> None:
+        self.storage = accounts_data
+
+    @staticmethod
+    def _balance_response(
+        response: OperationResponse, *, withdrawal: bool = False
+    ) -> OperationResponse:
+        if response.code in (
+            OperationResponse.CONNECTION_ERROR,
+            OperationResponse.NOT_LOGGED,
+            OperationResponse.INCORRECT_SESSION,
+        ):
+            return OperationResponse(response.code)
+        if response.code == OperationResponse.UNDEFINED_ERROR:
+            return response
+        has_balance = response.code == OperationResponse.SUCCEED or (
+            withdrawal and response.code == OperationResponse.NO_MONEY
+        )
+        if has_balance and isinstance(response.body, float):
+            return response
+        return OperationResponse(OperationResponse.INCORRECT_RESPONSE, response)
+
+    def withdraw(self, amount: float) -> OperationResponse:
         if self.storage is None:
-            return OperationResponse.CONNECTION_ERROR_RESPONSE
+            return OperationResponse(OperationResponse.CONNECTION_ERROR)
         if self.active_session is None:
-            return OperationResponse.NOT_LOGGED_RESPONSE
+            return OperationResponse(OperationResponse.NOT_LOGGED)
 
         response = self.storage.withdraw(self.login, self.active_session, amount)
-        if response.code == OperationResponse.CONNECTION_ERROR:
-            return OperationResponse.CONNECTION_ERROR_RESPONSE
-        elif response.code == OperationResponse.INCORRECT_SESSION:
-            return OperationResponse.INCORRECT_SESSION_RESPONSE
-        elif response.code == OperationResponse.NOT_LOGGED:
-            return OperationResponse.NOT_LOGGED_RESPONSE
-        elif response.code == OperationResponse.NO_MONEY:
-            if isinstance(response.body, float):
-                return OperationResponse(OperationResponse.NO_MONEY, response.body)
-        elif response.code == OperationResponse.UNDEFINED_ERROR:
-            return response
-        elif response.code == OperationResponse.SUCCEED:
-            if isinstance(response.body, float):
-                return OperationResponse(OperationResponse.SUCCEED, response.body)
+        return self._balance_response(response, withdrawal=True)
 
-        return OperationResponse(OperationResponse.INCORRECT_RESPONSE, response)
-
-    def deposit(self, amount):
+    def deposit(self, amount: float) -> OperationResponse:
         if self.storage is None:
-            return OperationResponse.CONNECTION_ERROR_RESPONSE
+            return OperationResponse(OperationResponse.CONNECTION_ERROR)
         if self.active_session is None:
-            return OperationResponse.NOT_LOGGED_RESPONSE
+            return OperationResponse(OperationResponse.NOT_LOGGED)
 
         response = self.storage.deposit(self.login, self.active_session, amount)
-        if response.code == OperationResponse.CONNECTION_ERROR:
-            return OperationResponse.CONNECTION_ERROR_RESPONSE
-        elif response.code == OperationResponse.NOT_LOGGED:
-            return OperationResponse.NOT_LOGGED_RESPONSE
-            return 42
-        elif response.code == OperationResponse.UNDEFINED_ERROR:
-            return response
-        elif response.code == OperationResponse.SUCCEED:
-            if isinstance(response.body, float):
-                return OperationResponse(OperationResponse.SUCCEED, response.body)
+        return self._balance_response(response)
 
-        return OperationResponse(OperationResponse.INCORRECT_RESPONSE, response)
-
-    def get_balance(self):
+    def get_balance(self) -> OperationResponse:
         if self.storage is None:
-            return OperationResponse.CONNECTION_ERROR_RESPONSE
+            return OperationResponse(OperationResponse.CONNECTION_ERROR)
         if self.active_session is None:
-            return OperationResponse.NOT_LOGGED_RESPONSE
+            return OperationResponse(OperationResponse.NOT_LOGGED)
 
         response = self.storage.get_balance(self.login, self.active_session)
-        if response.code == OperationResponse.CONNECTION_ERROR:
-            return OperationResponse.CONNECTION_ERROR_RESPONSE
-        elif response.code == OperationResponse.NOT_LOGGED:
-            return OperationResponse.NOT_LOGGED_RESPONSE
-        elif response.code == OperationResponse.INCORRECT_SESSION:
-            return OperationResponse(OperationResponse.INCORRECT_SESSION)
-        elif response.code == OperationResponse.UNDEFINED_ERROR:
-            return response
-        elif response.code == OperationResponse.SUCCEED:
-            if isinstance(response.body, float):
-                return OperationResponse(OperationResponse.SUCCEED, response.body)
-
-        return OperationResponse(OperationResponse.INCORRECT_RESPONSE, response)
-
-    def init_data_storage(self, accounts_data):
-        self.storage = accounts_data
+        return self._balance_response(response)
